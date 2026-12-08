@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ITIM 85 Image Generation Project</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%238c52ff%27/%3E%3Crect x=%277%27 y=%2714%27 width=%2718%27 height=%274%27 rx=%272%27 fill=%27white%27/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <h1 class="title">ITIM 85 IMAGE GENERATION PROJECT</h1>
+
+    <!-- ============ SCREEN 1: UPLOAD ============ -->
+    <section id="upload-screen" class="screen">
+      <div class="upload-grid">
+        <div class="upload-col">
+          <button type="button" class="btn btn-upload" data-pick="pen">UPLOAD PEN IMAGE</button>
+          <input type="file" id="pen-input" accept="image/png,image/jpeg,image/webp" hidden>
+          <div class="preview-box" id="pen-preview" data-pick="pen" role="button" tabindex="0"
+               aria-label="Pen image preview">
+            <span class="preview-empty">(PREVIEW OF THE IMAGE)</span>
+          </div>
+          <p class="hint">Tip: a PNG with a transparent background works best.</p>
+        </div>
+
+        <div class="upload-col">
+          <button type="button" class="btn btn-upload" data-pick="paper">UPLOAD PAPER IMAGE</button>
+          <input type="file" id="paper-input" accept="image/png,image/jpeg,image/webp" hidden>
+          <div class="preview-box" id="paper-preview" data-pick="paper" role="button" tabindex="0"
+               aria-label="Paper image preview">
+            <span class="preview-empty">(PREVIEW OF THE IMAGE)</span>
+          </div>
+          <p class="hint">Tip: one white sheet on a darker surface.</p>
+        </div>
+      </div>
+
+      <div class="generate-row">
+        <button type="button" id="generate-btn" class="btn btn-generate" disabled>START GENERATE</button>
+        <p id="generate-note" class="note">Upload both images to start.</p>
+      </div>
+    </section>
+
+    <!-- ============ SCREEN 2: RESULTS ============ -->
+    <section id="result-screen" class="screen" hidden>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <button type="button" class="btn btn-purple" data-view="pen">(PREVIEW OF PEN IMAGE)</button>
+          <button type="button" class="btn btn-purple" data-view="paper">(PREVIEW OF PAPER IMAGE)</button>
+        </div>
+        <div class="toolbar-right">
+          <button type="button" id="new-btn" class="btn btn-ghost">NEW IMAGES</button>
+          <button type="button" id="download-btn" class="btn btn-purple" disabled>DOWNLOAD RESULT</button>
+        </div>
+      </div>
+
+      <div class="results-grid" id="results"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>BSIT 4B - IMAGE COMPOSITING</span>
+    <span>DOYSABAS, ENDRINA, MATUGAS, SABIDO, SOBRADIL</span>
+  </footer>
+
+  <!-- Image viewer for the two preview buttons and for enlarging results -->
+  <dialog id="viewer" class="viewer">
+    <form method="dialog" class="viewer-bar">
+      <span id="viewer-title"></span>
+      <button class="viewer-close" aria-label="Close">✕</button>
+    </form>
+    <img id="viewer-img" alt="">
+  </dialog>
+
+  <template id="card-template">
+    <article class="card">
+      <div class="card-image">
+        <div class="card-status">
+          <div class="spinner"></div>
+          <p class="status-text">Waiting…</p>
+        </div>
+        <img alt="" hidden>
+      </div>
+      <div class="card-info">
+        <h2 class="model-name"></h2>
+        <p class="limitation"><strong>Model Limitation:</strong> <span></span></p>
+      </div>
+    </article>
+  </template>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
