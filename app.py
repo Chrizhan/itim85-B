@@ -15,7 +15,9 @@ until a model is actually requested.
 """
 
 import io
+import logging
 import os
+import traceback
 import sys
 import threading
 import time
@@ -42,6 +44,38 @@ for sub in ("stgan", "cunet", "uformer"):
 torch.set_num_threads(int(os.environ.get("TORCH_THREADS", "1")))
 
 MAX_UPLOAD_MB = 15
+log = logging.getLogger("pen-model-api")
+
+WEIGHTS = {
+    "stgan": MODELS / "stgan" / "generator_0350.pt",
+    "cunet": MODELS / "cunet" / "model.pkl",
+    "uformer": MODELS / "uformer" / "best.pth",
+}
+
+
+def check_weights(name):
+    """Clear message if a weight file is missing or is only a Git LFS pointer."""
+    path = WEIGHTS[name]
+    if not path.exists():
+        raise HTTPException(500, f"Weight file missing on the server: models/{name}/{path.name}. "
+                                 "Add it to the repo (with Git LFS) and redeploy.")
+    if path.stat().st_size < 1_000_000:
+        raise HTTPException(500, f"models/{name}/{path.name} is a Git LFS pointer, not the real file "
+                                 f"({path.stat().st_size} bytes). Run 'git lfs install', "
+                                 f"'git lfs push --all origin', then redeploy.")
+
+
+def run_safely(name, fn):
+    """Run model code; turn unexpected errors into a readable message and log the traceback."""
+    try:
+        return fn()
+    except HTTPException:
+        raise
+    except MemoryError:
+        raise HTTPException(500, f"{name}: the server ran out of memory. Use a larger Render plan.")
+    except Exception as e:
+        log.error("%s failed:\n%s", name, traceback.format_exc())
+        raise HTTPException(500, f"{name} error: {type(e).__name__}: {e}")
 
 app = FastAPI(title="Pen-on-paper model API")
 app.add_middleware(
@@ -97,7 +131,8 @@ async def run_stgan(pen: UploadFile = File(...), paper: UploadFile = File(...),
             except (AssertionError, ValueError) as e:
                 raise HTTPException(422, str(e) or "Could not find the pen or the paper.")
 
-    image, info, _mask = await run_in_threadpool(work)
+    check_weights("stgan")
+    image, info, _mask = await run_in_threadpool(run_safely, "STGAN", work)
     return png_response(image, {"X-Model-Info": str(info["method"])})
 
 
@@ -106,10 +141,8 @@ async def run_stgan(pen: UploadFile = File(...), paper: UploadFile = File(...),
 def get_uformer():
     if "uformer" not in _models:
         import pen_demo
-        weights = MODELS / "uformer" / "best.pth"
-        if weights.stat().st_size < 1_000_000:
-            raise HTTPException(500, "best.pth is a Git LFS pointer, not the real file. "
-                                     "Run 'git lfs install' and push again.")
+        check_weights("uformer")
+        weights = WEIGHTS["uformer"]
         # No SAM checkpoint: the demo falls back to classical pen detection.
         _models["uformer"] = pen_demo.Demo(str(weights), str(MODELS / "uformer" / "uformer_repo"))
     return _models["uformer"]
@@ -132,7 +165,7 @@ async def run_uformer(pen: UploadFile = File(...), paper: UploadFile = File(...)
             except ValueError as e:
                 raise HTTPException(422, str(e))
 
-    out = await run_in_threadpool(work)
+    out = await run_in_threadpool(run_safely, "Uformer-B", work)
     result = Image.fromarray(cv2.cvtColor(out["uformer"], cv2.COLOR_BGR2RGB))
     return png_response(result, {"X-Model-Seconds": f"{out['model_seconds']:.2f}"})
 
@@ -146,6 +179,7 @@ JOB_TTL_SECONDS = 3600
 
 def get_cunet():
     if "cunet" not in _models:
+        check_weights("cunet")
         from inference import PenPlacementInference
         _models["cunet"] = PenPlacementInference(str(MODELS / "cunet" / "model.pkl"), device="cpu")
     return _models["cunet"]
@@ -176,8 +210,11 @@ def cunet_pipeline(job_id, pen_b, paper_b):
         job["image"] = compose_pen_on_paper(paper, pen, position)
         job["mask_pixels"] = int(len(xs))
         job["status"] = "done"
+    except HTTPException as e:
+        job["status"], job["error"] = "error", e.detail
     except Exception as e:
-        job["status"], job["error"] = "error", str(e)
+        log.error("ConditionalUNet failed:\n%s", traceback.format_exc())
+        job["status"], job["error"] = "error", f"{type(e).__name__}: {e}"
     finally:
         job["finished"] = time.time()
 
@@ -222,7 +259,13 @@ def job_image(job_id: str):
 
 @app.get("/health")
 def health():
-    return JSONResponse({"ok": True, "loaded": sorted(_models)})
+    files = {}
+    for name, path in WEIGHTS.items():
+        size = path.stat().st_size if path.exists() else None
+        files[name] = ("MISSING" if size is None else
+                       f"LFS POINTER ONLY ({size} bytes)" if size < 1_000_000 else
+                       f"ok ({size / 1e6:.1f} MB)")
+    return JSONResponse({"ok": True, "loaded": sorted(_models), "weights": files})
 
 
 # ---------------------------------------------------------------- frontend ---
